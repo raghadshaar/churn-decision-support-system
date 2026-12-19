@@ -1,0 +1,15 @@
+Model,Threshold,Precision,Recall,F1
+Baseline,0.5,0.0,0.0,0.0
+Baseline,0.3,0.0,0.0,0.0
+Logistic Regression,0.5,0.658,0.567,0.609
+Logistic Regression,0.3,0.518,0.754,0.614
+KNN,0.5,0.573,0.537,0.554
+KNN,0.3,0.474,0.781,0.59
+Decision Tree (sklearn),0.5,0.633,0.54,0.583
+Decision Tree (sklearn),0.3,0.497,0.759,0.6
+Random Forest,0.5,0.668,0.484,0.561
+Random Forest,0.3,0.52,0.773,0.622
+SVM,0.5,0.665,0.447,0.534
+SVM,0.3,0.588,0.636,0.611
+Decision Tree (scratch),0.5,0.634,0.537,0.582
+Decision Tree (scratch),0.3,0.497,0.759,0.601
