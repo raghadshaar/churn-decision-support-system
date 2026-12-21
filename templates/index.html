@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Predict · Churn DSS{% endblock %}
+{% block content %}
+
+<section class="hero">
+  <div>
+    <h1>Will this customer leave?</h1>
+    <p>Fill in the customer profile and get a churn risk, the reasons behind it, and what to do next.</p>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><span>Final model</span><b>Logistic Regression</b></div>
+    <div class="kpi"><span>ROC-AUC (5-fold)</span><b>0.846 <small>± 0.013</small></b></div>
+    <div class="kpi"><span>Threshold</span><b>{{ threshold }}%</b></div>
+    <div class="kpi"><span>Recall</span><b>75.4%</b></div>
+  </div>
+</section>
+
+<div class="layout">
+  <!-- ======================= FORM ======================= -->
+  <form method="POST" id="churn-form" class="form-col">
+    <div class="presets">
+      <span>Try an example:</span>
+      {% for name in presets %}
+      <button type="button" class="chip" data-preset="{{ name }}">{{ name }}</button>
+      {% endfor %}
+    </div>
+
+    {% for section, fields in sections.items() %}
+    <div class="card">
+      <div class="card-head">
+        <span class="step">{{ loop.index }}</span>
+        <h2>{{ icons[section] }} {{ section }}</h2>
+      </div>
+
+      <div class="fields">
+        {% for name, options in fields.items() %}
+        {% set dep = depends.get(name) %}
+        <div class="field{{ ' wide' if options|length > 3 }}" data-field="{{ name }}"
+             {% if dep %}data-parent="{{ dep[0] }}" data-parent-value="{{ dep[1] }}" data-locked="{{ dep[2] }}"{% endif %}>
+          <div class="field-label">
+            {{ labels[name] }}
+            {% if dep %}<span class="lock-note">🔒 needs {{ labels[dep[0]]|lower }}</span>{% endif %}
+          </div>
+          <div class="seg">
+            {% for opt in options %}
+            <label class="{{ 'locked-opt' if dep and opt == dep[2] }}">
+              <input type="radio" name="{{ name }}" value="{{ opt }}" {% if values[name] == opt %}checked{% endif %}>
+              <span>{{ opt }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+
+        {% if loop.last %}
+        {% for name, (default, lo, hi, step) in numeric.items() %}
+        <div class="field num" data-field="{{ name }}">
+          <div class="field-label">
+            {{ labels[name] }}
+            {% if name == "TotalCharges" %}
+            <label class="auto"><input type="checkbox" id="auto-total" checked> auto = tenure × monthly</label>
+            {% endif %}
+          </div>
+          <div class="num-row">
+            {% if name != "TotalCharges" %}
+            <input type="range" min="{{ lo }}" max="{{ hi }}" step="{{ step }}" value="{{ values[name] }}" data-sync="{{ name }}">
+            {% endif %}
+            <input type="number" name="{{ name }}" id="{{ name }}" min="0" step="any" value="{{ values[name]|int if name == 'tenure' else values[name]|round(2) }}">
+          </div>
+        </div>
+        {% endfor %}
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+
+    <div class="actions">
+      <button type="submit" class="btn-primary">Predict churn risk</button>
+      <button type="button" class="btn-ghost" data-preset="Average customer">Reset</button>
+    </div>
+  </form>
+
+  <!-- ======================= RESULT ======================= -->
+  <aside class="result-col" id="result">
+    {% if result %}
+    {% set p = result.prob %}
+    <div class="card result-card {{ result.level }}">
+      <div class="result-top">
+        <span class="badge {{ result.level }}">{{ result.level|upper }} RISK</span>
+        <span class="verdict">{{ "Likely to churn" if result.churn else "Likely to stay" }}</span>
+      </div>
+
+      <!-- semicircle gauge: arc length of a r=80 semicircle = 251.3 -->
+      <div class="gauge">
+        <svg viewBox="0 0 200 115">
+          <path d="M20 100 A80 80 0 0 1 180 100" class="g-track"/>
+          <path d="M20 100 A80 80 0 0 1 180 100" class="g-fill"
+                style="stroke-dasharray: {{ (p / 100 * 251.3)|round(1) }} 251.3"/>
+          <line x1="{{ mark.x1 }}" y1="{{ mark.y1 }}" x2="{{ mark.x2 }}" y2="{{ mark.y2 }}" class="g-mark"/>
+        </svg>
+        <div class="g-value">{{ p }}<small>%</small></div>
+        <div class="g-caption">chance of churn · line = {{ threshold }}% threshold</div>
+      </div>
+
+      <h3>Second opinion</h3>
+      <div class="compare">
+        <div class="cmp-row">
+          <span>Logistic Regression</span>
+          <div class="bar"><i style="width: {{ p }}%"></i><em style="left: {{ threshold }}%"></em></div>
+          <b>{{ p }}%</b>
+        </div>
+        <div class="cmp-row">
+          <span>Decision Tree (scratch)</span>
+          <div class="bar tree"><i style="width: {{ result.tree_prob }}%"></i><em style="left: {{ threshold }}%"></em></div>
+          <b>{{ result.tree_prob }}%</b>
+        </div>
+        <p class="agree {{ 'yes' if result.agree else 'no' }}">
+          {{ "✔ Both models agree on the decision." if result.agree else "⚠ The models disagree: review this customer manually." }}
+        </p>
+      </div>
+
+      {% if result.up %}
+      <h3>What raises the risk</h3>
+      <ul class="drivers">
+        {% for r in result.up %}
+        <li>
+          <div class="drv-text"><b>{{ r.label }}</b> <span>{{ r.value }}</span></div>
+          <div class="drv-bar up"><i style="width: {{ r.width }}%"></i></div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+
+      {% if result.down %}
+      <h3>What keeps them</h3>
+      <ul class="drivers">
+        {% for r in result.down %}
+        <li>
+          <div class="drv-text"><b>{{ r.label }}</b> <span>{{ r.value }}</span></div>
+          <div class="drv-bar down"><i style="width: {{ r.width }}%"></i></div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+
+      {% if result.churn and result.up %}
+      <h3>Recommended actions</h3>
+      <ol class="todo">
+        {% for r in result.up if r.action %}
+        <li>{{ r.action }}</li>
+        {% endfor %}
+      </ol>
+      {% elif not result.churn %}
+      <div class="calm">No action needed now. Keep the normal service and check again at renewal.</div>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="card empty">
+      <div class="empty-art">
+        <svg viewBox="0 0 200 115"><path d="M20 100 A80 80 0 0 1 180 100" class="g-track"/></svg>
+        <div class="g-value muted">?</div>
+      </div>
+      <h3>No prediction yet</h3>
+      <p>Pick an example or fill the form, then press <b>Predict churn risk</b>.</p>
+    </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>window.PRESETS = {{ presets|tojson }};</script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+{% if result %}<script>if (window.innerWidth < 960) document.getElementById('result').scrollIntoView({behavior: 'smooth'});</script>{% endif %}
+{% endblock %}

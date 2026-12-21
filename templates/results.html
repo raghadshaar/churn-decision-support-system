@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Model Results · Churn DSS{% endblock %}
+{% block content %}
+
+<section class="hero">
+  <div>
+    <h1>How we picked the model</h1>
+    <p>Six classifiers compared with a majority-class baseline on a stratified 80/20 split of 7,043 customers.</p>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><span>Final model</span><b>Logistic Regression</b></div>
+    <div class="kpi"><span>Threshold</span><b>{{ threshold }}</b></div>
+    <div class="kpi"><span>Baseline accuracy</span><b>73.5%</b></div>
+  </div>
+</section>
+
+<div class="card">
+  <div class="card-head spread">
+    <h2>📊 Test-set metrics</h2>
+    <div class="tabs" role="tablist">
+      {% for th in tables %}
+      <input type="radio" name="th" id="th{{ loop.index }}" {% if th == threshold %}checked{% endif %}>
+      <label for="th{{ loop.index }}">Threshold {{ th }}</label>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="legend">
+    <span><i class="m-p"></i>Precision</span>
+    <span><i class="m-r"></i>Recall</span>
+    <span><i class="m-f"></i>F1</span>
+  </div>
+
+  {% for th, rows in tables.items() %}
+  <div class="panel panel{{ loop.index }}">
+    {% set best = rows[0].F1 %}
+    {% for r in rows %}
+    <div class="model-row {{ 'final' if r.Model == 'Logistic Regression' }}">
+      <div class="model-name">
+        {{ r.Model }}
+        {% if r.Model == 'Logistic Regression' %}<span class="tag">final</span>{% endif %}
+        {% if r.F1 == best %}<span class="tag gold">best F1</span>{% endif %}
+      </div>
+      <div class="metrics">
+        {% for key, cls in [("Precision", "m-p"), ("Recall", "m-r"), ("F1", "m-f")] %}
+        <div class="metric">
+          <div class="bar"><i class="{{ cls }}" style="width: {{ (r[key] * 100)|round(1) }}%"></i></div>
+          <b>{{ "%.3f"|format(r[key]) }}</b>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+
+<div class="two-col">
+  <div class="card">
+    <div class="card-head"><h2>🔁 5-fold cross-validation (ROC-AUC)</h2></div>
+    {% for name, auc, sd in cv %}
+    <div class="cv-row {{ 'final' if loop.first }}">
+      <span>{{ name }}</span>
+      <div class="bar"><i style="width: {{ ((auc - 0.5) / 0.5 * 100)|round(1) }}%"></i></div>
+      <b>{{ "%.3f"|format(auc) }}{% if sd %} <small>± {{ "%.3f"|format(sd) }}</small>{% endif %}</b>
+    </div>
+    {% endfor %}
+    <p class="hint">Bar starts at 0.5 (random guessing).</p>
+  </div>
+
+  <div class="card why">
+    <div class="card-head"><h2>✅ Why Logistic Regression?</h2></div>
+    <ul>
+      <li><b>Highest CV AUC</b> (0.846) with a small spread across folds.</li>
+      <li><b>Explainable:</b> every prediction can be broken into feature effects, which we show as reasons.</li>
+      <li><b>Threshold 0.3</b> catches 75% of leaving customers. Missing a churner costs more than a false alarm.</li>
+      <li>Random Forest is close (0.845) but is harder to explain to a manager.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>🧪 Controlled experiments</h2></div>
+  <div class="exp-grid">
+    {% for title, finding, decision in experiments %}
+    <div class="exp">
+      <span class="exp-n">{{ loop.index }}</span>
+      <h4>{{ title }}</h4>
+      <p>{{ finding }}</p>
+      <span class="exp-d">→ {{ decision }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
